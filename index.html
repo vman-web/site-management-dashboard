@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Site Manager Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
+    <style>
+        /* --- STYLING --- */
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f9; color: #333; margin: 0; padding: 20px; }
+        
+        /* CALENDAR WIDGET */
+        .calendar-widget {
+            position: absolute; top: 20px; right: 20px; width: 70px;
+            background: white; border-radius: 8px; text-align: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.15); overflow: hidden; font-family: 'Segoe UI', sans-serif; z-index: 100;
+        }
+        .cal-month { background-color: #e74c3c; color: white; padding: 3px 0; font-size: 0.8em; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; }
+        .cal-date { font-size: 1.8em; font-weight: 800; color: #333; padding: 2px 0 0 0; line-height: 1; }
+        .cal-day { font-size: 0.7em; color: #777; padding-bottom: 6px; font-weight: 600; text-transform: uppercase; }
+
+        /* BACK BUTTON (Replaces Top Nav) */
+        .back-nav { display: none; margin-bottom: 20px; }
+        .btn-home { 
+            background-color: #34495e; color: white; border: none; padding: 10px 20px; 
+            border-radius: 6px; font-weight: bold; font-size: 1em; cursor: pointer; 
+            display: inline-flex; align-items: center; gap: 8px; transition: 0.2s;
+        }
+        .btn-home:hover { background-color: #2c3e50; transform: translateX(-3px); }
+
+        /* HEADERS */
+        .header-container { margin-bottom: 20px; }
+        h1 { color: #2c3e50; margin: 0 0 5px 0; font-size: 1.8em; }
+        .subtitle { color: #555; font-size: 1.1em; font-weight: 500; min-height: 1.2em;}
+        .count-badge { display: none; background-color: #e2e8f0; color: #2c3e50; padding: 5px 12px; border-radius: 15px; font-size: 0.85em; font-weight: bold; margin-top: 10px; border: 1px solid #cbd5e1; }
+        .vacant-highlight { color: #e67e22; } 
+
+        /* CONTROLS */
+        .controls { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); display: flex; gap: 15px; margin-bottom: 20px; flex-wrap: wrap; }
+        input[type="text"], select { padding: 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 16px; }
+        #searchInput { flex-grow: 1; min-width: 200px; }
+        
+        /* SUB-TABS (For Contacts Board) */
+        .sub-tabs { display: flex; gap: 10px; margin-bottom: 15px; }
+        .sub-tab-btn { padding: 8px 16px; background: #e0e0e0; border: none; border-radius: 20px; cursor: pointer; font-weight: 600; color: #555; transition: 0.2s; }
+        .sub-tab-btn.active { background: #2980b9; color: white; }
+
+        /* TABLES */
+        .table-container { overflow-x: auto; background: white; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); min-height: 200px;}
+        table { width: 100%; border-collapse: collapse; min-width: 900px; }
+        thead { background-color: #2c3e50; color: white; }
+        th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid #eee; vertical-align: top; font-size: 14px; }
+        th { position: sticky; top: 0; font-weight: 600; }
+        tr:hover { background-color: #f1f8ff; }
+        
+        /* TENANT STYLES */
+        .col-site { font-weight: bold; color: #2980b9; font-size: 0.85em; text-transform: uppercase; }
+        .col-unit { font-weight: bold; font-size: 1.1em; color: #333; }
+        .store-name { font-weight: bold; font-size: 1.1em; color: #000; display: block; }
+        .chinese-name { color: #27ae60; font-weight: bold; font-size: 1em; display: block; margin-top: 2px; }
+        .legal-name { font-size: 0.8em; color: #999; margin-top: 2px; display: block; font-style: italic; }
+        .info-row { margin-bottom: 4px; }
+        .info-label { font-size: 0.75em; color: #999; text-transform: uppercase; font-weight: bold; margin-right: 5px; }
+        .emergency-cell { border-left: 4px solid #e74c3c; background-color: #fffafa; }
+        .emerg-name { font-weight: bold; color: #c0392b; }
+        .address-box { font-size: 0.8em; color: #666; margin-top: 5px; border-top: 1px dashed #ddd; padding-top: 4px; }
+        .card-badge { display: inline-block; background-color: #e3f2fd; color: #1565c0; padding: 2px 6px; border-radius: 4px; font-size: 0.8em; font-weight: 600; border: 1px solid #90caf9; margin-right: 5px; cursor: default; }
+        .expired-alert { display: inline-block; background-color: #fee2e2; color: #b91c1c; padding: 2px 6px; border-radius: 4px; font-size: 0.8em; font-weight: bold; border: 1px solid #f87171; }
+
+        /* CONTRACTOR STYLES */
+        .trade-text { font-weight: bold; color: #2c3e50; font-size: 0.95em; text-transform: uppercase; }
+        .contact-group { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px dashed #ddd; }
+        .contact-group:last-child { border-bottom: none; }
+        .contact-header { font-weight: bold; font-size: 0.9em; color: #2980b9; margin-bottom: 2px; }
+        .remarks-text { color: #d35400; font-style: italic; font-size: 0.9em; background: #fff5e6; padding: 8px; border-radius: 4px; display: block; }
+
+        .btn-details { background-color: #2980b9; color: white; border: none; padding: 8px 12px; border-radius: 4px; cursor: pointer; font-size: 0.9em; transition: background 0.2s; }
+        .btn-details:hover { background-color: #1abc9c; }
+        .btn-file { background-color: #95a5a6; color: white; border: none; padding: 4px 8px; border-radius: 3px; cursor: pointer; font-size: 0.8em; text-decoration: none; display: inline-block; margin-top: 4px; }
+        
+        /* MAIN MENU GRID */
+        #mainMenu { padding: 10px 0; }
+        .menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 25px; margin-top: 20px; }
+        .menu-card { background: white; padding: 30px; border-radius: 12px; text-align: center; box-shadow: 0 4px 6px rgba(0,0,0,0.05); cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; border: 1px solid #eee; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 180px; }
+        .menu-card:hover { transform: translateY(-5px); box-shadow: 0 10px 15px rgba(0,0,0,0.1); border-color: #2980b9; }
+        .menu-icon { font-size: 3.5em; margin-bottom: 15px; display: block; }
+        .menu-title { font-weight: bold; color: #2c3e50; font-size: 1.3em; }
+        .menu-desc { font-size: 0.9em; color: #777; margin-top: 5px; }
+
+        /* MODAL */
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); }
+        .modal-content { background-color: #fefefe; margin: 5% auto; padding: 0; border: 1px solid #888; width: 90%; max-width: 600px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.2); animation: slideDown 0.3s; }
+        @keyframes slideDown { from {transform: translateY(-50px); opacity: 0;} to {transform: translateY(0); opacity: 1;} }
+        .modal-header { background-color: #2c3e50; color: white; padding: 15px 20px; border-radius: 8px 8px 0 0; display: flex; justify-content: space-between; align-items: center; }
+        .modal-header h2 { margin: 0; font-size: 1.2em; }
+        .close { color: white; font-size: 28px; font-weight: bold; cursor: pointer; }
+        .modal-body { padding: 20px; max-height: 70vh; overflow-y: auto; }
+        .data-section { margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 15px; }
+        .section-title { font-weight: bold; color: #2980b9; margin-bottom: 8px; display: block; text-transform: uppercase; font-size: 0.9em; letter-spacing: 0.5px; }
+        .data-list-item { background: #f9f9f9; padding: 10px; margin-bottom: 5px; border-radius: 4px; border-left: 3px solid #ddd; font-size: 0.95em; }
+        
+        a { text-decoration: none; color: inherit; transition: color 0.2s; }
+        a:hover { text-decoration: underline; }
+        .loading { padding: 20px; text-align: center; color: #666; font-style: italic; }
+
+        /* LOCK SCREEN */
+        #lockScreen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: #2c3e50; z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .lock-box { background: white; padding: 30px; border-radius: 10px; text-align: center; width: 300px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+        .lock-box h2 { margin-top: 0; color: #333; }
+        .lock-box input { width: 80%; padding: 10px; font-size: 18px; text-align: center; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 5px; }
+        .lock-box button { background: #2980b9; color: white; border: none; padding: 10px 20px; font-size: 16px; border-radius: 5px; cursor: pointer; width: 100%; }
+        .error-msg { color: red; display: none; margin-top: 10px; font-size: 0.9em; }
+        
+        #appContent { display: none; }
+        .app-view { display: none; } 
+    </style>
+</head>
+<body>
+
+    <div id="lockScreen">
+        <div class="lock-box">
+            <h2>🔒 Restricted Access</h2>
+            <p>Please enter passcode</p>
+            <input type="password" id="passcodeInput" placeholder="****" onkeyup="checkEnter(event)">
+            <button onclick="checkPasscode()">Unlock</button>
+            <div id="errorMsg" class="error-msg">Incorrect Passcode</div>
+        </div>
+    </div>
+
+    <div id="appContent">
+        
+        <div class="calendar-widget">
+            <div class="cal-month" id="calMonth">...</div>
+            <div class="cal-date" id="calDate">...</div>
+            <div class="cal-day" id="calDay">...</div>
+        </div>
+
+        <div class="back-nav" id="backNav">
+            <button class="btn-home" onclick="goHome()">⬅ Back to Dashboard</button>
+        </div>
+
+        <div class="header-container">
+            <h1 id="pageTitle">🏠 Dashboard</h1>
+            <div class="subtitle" id="pageSubtitle">Main Menu</div>
+            <div id="countBadge" class="count-badge"></div>
+        </div>
+
+       
+        
+       <div id="mainMenu">
+    <div class="menu-section">
+        <h3 class="mini-title">ADMIN</h3>
+        <div class="menu-grid">
+            <div class="menu-card" onclick="openBoard('contacts')">
+                <span class="menu-icon">👤</span>
+                <span class="menu-title">Contacts</span>
+                <span class="menu-desc">Tenants & Master List</span>
+            </div>
+            <div class="menu-card" onclick="openBoard('insurance')">
+                <span class="menu-icon">🛡️</span>
+                <span class="menu-title">Insurance</span>
+                <span class="menu-desc">Policies & Expiry</span>
+            </div>
+            <div class="menu-card" onclick="openBoard('vehicles')">
+                <span class="menu-icon">🚘</span>
+                <span class="menu-title">Vehicles</span>
+                <span class="menu-desc">Plates & Parking</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="menu-section">
+        <h3 class="mini-title">ACCOUNTING</h3>
+        <div class="menu-grid">
+            <div class="menu-card" onclick="openBoard('accounting')">
+                <span class="menu-icon">💰</span>
+                <span class="menu-title">Budget & Expenses</span>
+                <span class="menu-desc">Monitor Monitor</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="menu-section">
+        <h3 class="mini-title">MAINTENANCE & INVENTORY</h3>
+        <div class="menu-grid">
+            <div class="menu-card" onclick="openBoard('schedule')">
+                <span class="menu-icon">📅</span>
+                <span class="menu-title">Garbage Schedule</span>
+                <span class="menu-desc">Pickup & Grease Trap</span>
+            </div>
+            <div class="menu-card" onclick="openBoard('inventory')">
+                <span class="menu-icon">🛠️</span>
+                <span class="menu-title">Cleaning Supplies</span>
+                <span class="menu-desc">Inventory Tracking</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+        <div id="tableControls" class="controls" style="display:none;">
+            <input type="text" id="searchInput" onkeyup="filterTable()" placeholder="🔍 Search...">
+            
+            <select id="siteFilter" onchange="filterTable()" style="display:none;">
+                <option value="all">Show All Sites</option>
+            </select>
+            
+            <select id="categoryFilter" onchange="filterTable()" style="display:none;">
+                <option value="all">Show All Trades</option>
+            </select>
+        </div>
+
+        <div id="boardContacts" class="app-view">
+            <div class="sub-tabs">
+                <button class="sub-tab-btn active" id="subTabTenants" onclick="switchContactSubTab('tenants')">🏢 Tenants</button>
+                <button class="sub-tab-btn" id="subTabContractors" onclick="switchContactSubTab('contractors')">🛠️ Contractors</button>
+            </div>
+
+            <div id="viewTenants" class="table-container">
+                <table id="contactTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 8%;">Unit</th>
+                            <th style="width: 20%;">Tenant Identity</th>
+                            <th style="width: 20%;">Operations Info</th>
+                            <th style="width: 25%;">Emergency Contacts</th>
+                            <th style="width: 15%;">Remarks</th>
+                            <th style="width: 12%;">Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tenantBody">
+                        <tr><td colspan="6" class="loading">Loading data...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div id="viewContractors" class="table-container" style="display:none;">
+                <table id="contractorTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 15%;">Category</th>
+                            <th style="width: 20%;">Company</th>
+                            <th style="width: 20%;">Key Contact</th>
+                            <th style="width: 25%;">Other Contacts</th>
+                            <th style="width: 20%;">Remarks</th>
+                        </tr>
+                    </thead>
+                    <tbody id="contractorBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="boardInsurance" class="app-view">
+            <div style="margin-bottom: 15px; display: flex; gap: 8px; flex-wrap: wrap;">
+        <button onclick="filterInsurance('ALL')" style="padding: 6px 14px; cursor: pointer; border-radius: 20px; border: 1px solid #ddd; background: white; font-weight: bold;">All</button>
+        <button onclick="filterInsurance('ACTIVE')" style="padding: 6px 14px; cursor: pointer; border-radius: 20px; border: 1px solid #2ecc71; color: #15803d; background: #f0fdf4; font-weight: bold;">Active</button>
+        <button onclick="filterInsurance('EXPIRING')" style="padding: 6px 14px; cursor: pointer; border-radius: 20px; border: 1px solid #f39c12; color: #c2410c; background: #fff7ed; font-weight: bold;">Expiring</button>
+        <button onclick="filterInsurance('EXPIRED')" style="padding: 6px 14px; cursor: pointer; border-radius: 20px; border: 1px solid #e74c3c; color: #b91c1c; background: #fef2f2; font-weight: bold;">Expired</button>
+        <button onclick="filterInsurance('MISSING')" style="padding: 6px 14px; cursor: pointer; border-radius: 20px; border: 1px solid #ef4444; color: white; background: #ef4444; font-weight: bold;">Missing</button>
+    </div>
+            <div class="table-container">
+                 <table id="insuranceTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 15%;">Site/Unit</th>
+                            <th style="width: 20%;">Company/Policy</th>
+                            <th style="width: 25%;">Coverage/Amount</th>
+                            <th style="width: 15%;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="insuranceBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+<div id="boardVehicles" class="app-view">
+    <div class="table-container">
+        <table id="vehicleTable">
+            <thead>
+                <tr>
+                    <th style="width: 25%;">Location & Occupant</th>
+                    <th style="width: 20%;">Access & Parking</th>
+                    <th style="width: 55%;">Registered Vehicles</th>
+                </tr>
+            </thead>
+            <tbody id="vehicleBody"></tbody>
+        </table>
+    </div>
+</div>
+
+        <div id="boardInventory" class="app-view">
+            <div class="table-container">
+                 <table id="inventoryTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 25%;">Item Name</th>
+                            <th style="width: 15%;">Current Stock</th>
+                            <th style="width: 15%;">Re-Order Level</th>
+                            <th style="width: 15%;">Status</th>
+                            <th style="width: 30%;">Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventoryBody">
+                        <tr><td>Garbage Bags (L)</td><td>4 Boxes</td><td>2 Boxes</td><td><span class="card-badge">OK</span></td><td>Storage Room A</td></tr>
+                        <tr><td>Paper Towels</td><td>12 Rolls</td><td>10 Rolls</td><td><span class="card-badge">OK</span></td><td>Storage Room B</td></tr>
+                        <tr><td>Glass Cleaner</td><td>2 Bottles</td><td>3 Bottles</td><td><span class="expired-alert">Low Stock</span></td><td>Cleaning Cart</td></tr>
+                        <tr><td>Floor Wax</td><td>1 Drum</td><td>1 Drum</td><td><span class="card-badge">OK</span></td><td>Bsmt Level 1</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <div id="infoModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">Details</h2>
+                <span class="close" onclick="closeModal()">&times;</span>
+            </div>
+            <div class="modal-body" id="modalBody"></div>
+        </div>
+    </div>
+
+    <script>
+        // ------------------------------------------------------------------
+        // CONFIGURATION
+        // ------------------------------------------------------------------
+        const CORRECT_PASSCODE = "8888"; 
+
+        // LINKS
+        const masterUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQRpP-Dv-80OwACmuqeU8P0L7LXwWZ5odQc-ZZX8TIDGjVCPVRJ_kwNY5LvkDcQueRpS9n12M58Ja5X/pub?gid=0&single=true&output=csv";
+        const vehicleUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQRpP-Dv-80OwACmuqeU8P0L7LXwWZ5odQc-ZZX8TIDGjVCPVRJ_kwNY5LvkDcQueRpS9n12M58Ja5X/pub?gid=936785312&single=true&output=csv";
+        const insuranceUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQRpP-Dv-80OwACmuqeU8P0L7LXwWZ5odQc-ZZX8TIDGjVCPVRJ_kwNY5LvkDcQueRpS9n12M58Ja5X/pub?gid=837395200&single=true&output=csv";
+        const contractorsUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQRpP-Dv-80OwACmuqeU8P0L7LXwWZ5odQc-ZZX8TIDGjVCPVRJ_kwNY5LvkDcQueRpS9n12M58Ja5X/pub?gid=829218582&single=true&output=csv";
+
+        const siteDetails = {
+            "Metro Square": "3636 Steeles Ave. East, Markham, ON L3R 1K9",
+            "Bamburgh Circle": "325-395 Bamburgh Circle, Scarborough, ON M1W 3Y1",
+            "Birchwood Properties": "2950 Birchmount Road, Scarborough, ON M1W 3G5",
+            "1200 Kennedy Holdings": "1200 - 1210 Kennedy Road, Scarborough, ON M1P 2L1",
+            "1418 Kennedy Holdings": "1412-1420 Kennedy Road, Scarborough, ON M1P 2L7",
+            "Sheppard Brimley": "4415-4421 Sheppard Brimley Inc. Ltd Partnership"
+        };
+        const siteOrder = ["Metro Square", "Bamburgh Circle", "Birchwood Properties", "1200 Kennedy Holdings", "1418 Kennedy Holdings", "Sheppard Brimley"];
+
+        let db = { master: [], vehicles: [], insurance: [], contractors: [] };
+        
+        // State tracking
+        let currentBoard = null;
+        let contactSubTab = 'tenants';
+
+        // --- PASSWORD ---
+        function checkPasscode() {
+            if (document.getElementById('passcodeInput').value === CORRECT_PASSCODE) {
+                document.getElementById('lockScreen').style.display = 'none';
+                document.getElementById('appContent').style.display = 'block';
+                init();
+            } else { document.getElementById('errorMsg').style.display = 'block'; }
+        }
+        function checkEnter(e) { if(e.key === "Enter") checkPasscode(); }
+
+        // --- INIT ---
+        function init() {
+            updateDateWidget();
+            const fetchSafe = (url) => {
+                if(!url) return Promise.resolve([]);
+                return new Promise(resolve => Papa.parse(url, { download: true, header: true, complete: r => resolve(r.data), error: () => resolve([]) }));
+            };
+
+            Promise.all([fetchSafe(masterUrl), fetchSafe(vehicleUrl), fetchSafe(insuranceUrl), fetchSafe(contractorsUrl)])
+            .then(results => {
+                db.master = results[0];
+                db.vehicles = results[1];
+                db.insurance = results[2];
+                db.contractors = results[3];
+                
+                renderTenants(db.master);
+                renderContractors(db.contractors);
+                renderVehicles(db.vehicles);
+                renderInsurance(db.insurance);
+                
+                populateSiteFilter(db.master);
+                populateCategoryFilter(db.contractors);
+                
+                goHome();
+            });
+        }
+
+        function updateDateWidget() {
+            const now = new Date();
+            const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+            const days = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+            document.getElementById('calMonth').innerText = months[now.getMonth()];
+            document.getElementById('calDate').innerText = now.getDate();
+            document.getElementById('calDay').innerText = days[now.getDay()];
+        }
+
+        // --- NAVIGATION ---
+        function goHome() {
+            currentBoard = null;
+            // Hide all Boards
+            document.querySelectorAll('.app-view').forEach(el => el.style.display = 'none');
+            // Hide Controls & Back Button
+            document.getElementById('tableControls').style.display = 'none';
+            document.getElementById('backNav').style.display = 'none';
+            document.getElementById('countBadge').style.display = 'none';
+            
+            // Show Menu
+            document.getElementById('mainMenu').style.display = 'block';
+            document.getElementById('pageTitle').innerText = "🏠 Dashboard";
+            document.getElementById('pageSubtitle').innerText = "Main Menu";
+        }
+
+        function openBoard(boardName) {
+            currentBoard = boardName;
+            
+            // UI Switches
+            document.getElementById('mainMenu').style.display = 'none';
+            document.getElementById('backNav').style.display = 'block'; // Show Back Button
+            document.getElementById('tableControls').style.display = 'flex'; // Show Search
+            document.getElementById('countBadge').style.display = 'inline-block';
+            
+            // Hide all views first
+            document.querySelectorAll('.app-view').forEach(el => el.style.display = 'none');
+            document.getElementById('siteFilter').style.display = 'none';
+            document.getElementById('categoryFilter').style.display = 'none';
+
+            if (boardName === 'contacts') {
+                document.getElementById('boardContacts').style.display = 'block';
+                // Trigger subtab logic to set titles/filters
+                switchContactSubTab(contactSubTab); 
+            }
+            else if (boardName === 'insurance') {
+                document.getElementById('boardInsurance').style.display = 'block';
+                document.getElementById('pageTitle').innerText = "📄 Insurance";
+                document.getElementById('pageSubtitle').innerText = "Tenant Policies";
+                document.getElementById('siteFilter').style.display = 'block';
+                filterTable();
+            }
+            else if (boardName === 'vehicles') {
+                document.getElementById('boardVehicles').style.display = 'block';
+                document.getElementById('pageTitle').innerText = "🚗 Vehicles";
+                document.getElementById('pageSubtitle').innerText = "Tenant Vehicles & Parking";
+                document.getElementById('siteFilter').style.display = 'block';
+                filterTable();
+            }
+            else if (boardName === 'inventory') {
+                document.getElementById('boardInventory').style.display = 'block';
+                document.getElementById('pageTitle').innerText = "🧹 Cleaning Inventory";
+                document.getElementById('pageSubtitle').innerText = "Stock Status";
+                document.getElementById('countBadge').style.display = 'none'; // No dynamic count for placeholder
+            }
+if (boardName === 'accounting') {
+        window.open("https://budgetexpensemonitor.netlify.app/", "_blank");
+        return; // This prevents the rest of the function from running
+    }
+
+        }
+
+        function switchContactSubTab(tab) {
+            contactSubTab = tab;
+            // Highlight buttons
+            if(tab === 'tenants') {
+                document.getElementById('subTabTenants').classList.add('active');
+                document.getElementById('subTabContractors').classList.remove('active');
+                document.getElementById('viewTenants').style.display = 'block';
+                document.getElementById('viewContractors').style.display = 'none';
+                
+                // Filters & Titles
+                document.getElementById('siteFilter').style.display = 'block';
+                document.getElementById('categoryFilter').style.display = 'none';
+                document.getElementById('pageTitle').innerText = "🏢 Tenant Contacts";
+                document.getElementById('pageSubtitle').innerText = "Master Site List";
+            } else {
+                document.getElementById('subTabTenants').classList.remove('active');
+                document.getElementById('subTabContractors').classList.add('active');
+                document.getElementById('viewTenants').style.display = 'none';
+                document.getElementById('viewContractors').style.display = 'block';
+                
+                // Filters & Titles
+                document.getElementById('siteFilter').style.display = 'none';
+                document.getElementById('categoryFilter').style.display = 'block';
+                document.getElementById('pageTitle').innerText = "🛠️ Contractor Contacts";
+                document.getElementById('pageSubtitle').innerText = "Vendor Directory";
+            }
+            filterTable();
+        }
+
+        function phoneLink(num) {
+            if (!num) return '';
+            return `<a href="tel:${num.replace(/[^0-9]/g, '')}">${num}</a>`;
+        }
+        function emailLink(emailStr) {
+            if (!emailStr) return '';
+            return `<a href="mailto:${emailStr.trim()}">${emailStr.trim()}</a>`;
+        }
+
+        // --- RENDER LOGIC ---
+        function renderTenants(data) {
+            const tbody = document.getElementById('tenantBody');
+            tbody.innerHTML = "";
+            data.forEach((row, index) => {
+                if(!row.Unit && !row.StoreName) return;
+                
+                let emailHtml = "";
+                [row.Email, row.Email2, row.Email3].forEach(e => {
+                    if(e && e.trim() !== "") emailHtml += `<div class="info-row"><span class="info-label">Email:</span> ${emailLink(e)}</div>`;
+                });
+                
+                const storeName = row.StoreName || "";
+                const isVacant = storeName.toUpperCase().includes("VACANT");
+                const myCars = db.vehicles.filter(v => v.Site === row.Site && v.Unit === row.Unit);
+                let parkingSpots = [];
+                let cardCount = 0;
+                myCars.forEach(c => {
+                    if((c["Access Card no."] && c["Access Card no."].trim()) || (c["Access card id"] && c["Access card id"].trim())) cardCount++;
+                    if(c["Packing spot"]) parkingSpots.push(c["Packing spot"]);
+                });
+                let uniqueParking = [...new Set(parkingSpots)].join(", ");
+
+                // Insurance Check
+                let insWarning = "";
+                if (!isVacant) {
+                    const myIns = db.insurance.filter(i => i.Site === row.Site && i.Unit === row.Unit);
+                     if (myIns.length > 0) {
+                         let isExpired = false;
+
+                        myIns.forEach(i => {
+                              const status = (i["Insurance (Status)"] || "").trim().toLowerCase();
+                              if (!status || status.includes("expired")) {
+                isExpired = true;
+            }
+        });
+
+        if (isExpired) {
+            insWarning = `<div class="expired-alert">⚠️ Ins. Expired</div>`;
+        }
+    } else {
+        insWarning = `<div class="expired-alert">⚠️ Ins. Miss</div>`;
+    }
+}
+
+                const cardBadge = cardCount > 0 ? `<div class="card-badge">💳 ${cardCount}</div>` : '';
+                const ownerHtml = row.OwnerName ? `<div><strong>${row.OwnerName}</strong></div>` : '';
+                const addrHtml = row.Address ? `<div class="address-box">${row.Address}</div>` : '';
+                const parkingHtml = uniqueParking ? `<div style="font-size:0.85em; color:#555; margin-top:3px;">🅿️ ${uniqueParking}</div>` : '';
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><div class="col-unit">${row.Unit || ''}</div><div class="col-site">${row.Site || ''}</div></td>
+                    <td><span class="store-name">${row.StoreName || ''}</span><span class="chinese-name">${row.ChineseName || ''}</span><span class="legal-name">${row.LegalName || ''}</span></td>
+                    <td>${row.Phone ? `<div class="info-row"><span class="info-label">Tel:</span> ${phoneLink(row.Phone)}</div>` : ''}${emailHtml}${row.Hours ? `<div class="info-row"><span class="info-label">Hrs:</span> ${row.Hours}</div>` : ''}</td>
+                    <td class="emergency-cell">${row.EmergName1 ? `<div class="info-row"><span class="emerg-name">1. ${row.EmergName1}:</span> ${phoneLink(row.EmergPhone1)}</div>` : ''}${row.EmergName2 ? `<div class="info-row"><span class="emerg-name">2. ${row.EmergName2}:</span> ${phoneLink(row.EmergPhone2)}</div>` : ''}${row.EmergName3 ? `<div class="info-row"><span class="emerg-name">3. ${row.EmergName3}:</span> ${phoneLink(row.EmergPhone3)}</div>` : ''}</td>
+                    <td>${ownerHtml}<div style="margin-top:4px;">${cardBadge} ${insWarning}</div>${parkingHtml}${addrHtml}</td>
+                    <td style="text-align:center; vertical-align:middle;"><button class="btn-details" onclick="openModal(${index})">📋 View</button></td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderContractors(data) {
+            const tbody = document.getElementById('contractorBody');
+            tbody.innerHTML = "";
+            if(data.length === 0) { tbody.innerHTML = "<tr><td colspan='5' style='text-align:center'>No contractor data loaded.</td></tr>"; return; }
+            data.forEach(row => {
+                const category = row["Category"] || row["Trade"]; 
+                const company = row["Company Name"];
+                if(!category && !company) return;
+
+                const catHtml = `<div class="trade-text">${category || 'Vendor'}</div>`;
+                const compHtml = `<b>${company || ''}</b><div class="address-box">${row["Address"] || ''}</div>`;
+
+                let keyHtml = `<b>${row["Contact Person"] || 'N/A'}</b><br>`;
+                if(row["Phone (Office)"]) keyHtml += `📞 Office: ${phoneLink(row["Phone (Office)"])}<br>`;
+                if(row["Phone (Cell)"]) keyHtml += `📱 Cell: ${phoneLink(row["Phone (Cell)"])}<br>`;
+                if(row["Email1"]) keyHtml += `✉️ ${emailLink(row["Email1"])}`;
+
+                let otherHtml = "";
+                if(row["Contact Person 2"]) {
+                    otherHtml += `<div class="contact-group"><div class="contact-header">2nd: ${row["Contact Person 2"]}</div>`;
+                    if(row["Phone2"]) otherHtml += `${phoneLink(row["Phone2"])} `;
+                    otherHtml += `</div>`;
+                }
+                const remarkHtml = row["Remarks"] ? `<div class="remarks-text">📝 ${row["Remarks"]}</div>` : "";
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td>${catHtml}</td><td>${compHtml}</td><td>${keyHtml}</td><td>${otherHtml}</td><td>${remarkHtml}</td>`;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderVehicles(data) {
+    const tbody = document.getElementById('vehicleBody');
+    tbody.innerHTML = "";
+    const grouped = {};
+    
+    // 1. Group by Unit + Site
+    data.forEach(row => {
+        if(!row.Unit || !row.Site) return;
+        const key = `${row.Site}|${row.Unit}`;
+        if(!grouped[key]) {
+            grouped[key] = { site: row.Site, unit: row.Unit, cars: [] };
+        }
+        grouped[key].cars.push(row);
+    });
+
+    // 2. Build rows
+    Object.values(grouped).forEach(group => {
+        const tr = document.createElement('tr');
+        let fobs = []; 
+        let spots = []; 
+        let vehicleRowsHtml = "";
+
+        group.cars.forEach(c => {
+            const fobId = (c["Access Card no."] || c["Access card id"] || "").trim();
+            const plate = (c["License Plate"] || "").trim();
+            const occupant = c["Owner Name"] || c["Tenant"] || c["StoreName"] || "Occupant N/A";
+            
+            if(fobId) fobs.push(fobId);
+            if(c["Packing spot"]) spots.push(c["Packing spot"]);
+            
+            // Logic: No plate = "Store Use"
+            const plateDisplay = plate ? plate : "Store Use";
+            const plateBg = plate ? "#2c3e50" : "#95a5a6"; 
+
+            // ALIGNMENT FIX: Using a flex container with fixed-width items
+            vehicleRowsHtml += `
+                <div style="display: flex; align-items: center; padding: 6px 0; border-bottom: 1px solid #f4f4f4; gap: 15px;">
+                    <div style="flex: 0 0 100px;">
+                        <span style="background:${plateBg}; color:white; padding:3px 8px; border-radius:4px; font-family:monospace; font-weight:bold; display:block; text-align:center; font-size:0.85em;">
+                            ${plateDisplay}
+                        </span>
+                    </div>
+
+                    <div style="flex: 0 0 150px; font-weight: 700; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        ${occupant}
+                    </div>
+
+                    <div style="flex: 1; color: #666; font-size: 0.9em;">
+                        <span style="margin-right:10px;">${c["Vehicle Color"] || ''} ${c["Vehicle Model"] || ''}</span>
+                        ${fobId ? '<span style="color:#2980b9; font-weight:600;">🔑 ' + fobId + '</span>' : ''}
+                    </div>
+                </div>`;
+        });
+
+        tr.innerHTML = `
+            <td>
+                <span style="background:#e8f4fd; color:#2980b9; padding:2px 8px; border-radius:12px; font-weight:bold; font-size:0.9em;">Unit ${group.unit}</span><br>
+                <small style="color:#7f8c8d; font-weight:bold; text-transform:uppercase;">${group.site}</small>
+            </td>
+            <td>
+                <div style="margin-bottom:5px;">Fobs: <span class="card-badge">${fobs.length}</span></div>
+                <div style="font-size:0.9em; color:#666;">🅿️ Spot: <b>${[...new Set(spots)].join(", ") || 'N/A'}</b></div>
+            </td>
+            <td style="padding: 0 10px;">
+                ${vehicleRowsHtml || '<em style="color:#ccc;">No data registered</em>'}
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+      function renderInsurance(data) {
+    const tbody = document.getElementById('insuranceBody');
+    tbody.innerHTML = "";
+    
+    // --- SMART SORT LOGIC ---
+    // This ensures Site Order is followed first, then Unit Number
+    data.sort((a, b) => {
+        const siteA = a.Site || "";
+        const siteB = b.Site || "";
+        const unitA = parseInt(a.Unit) || 0;
+        const unitB = parseInt(b.Unit) || 0;
+
+        // 1. Sort by Site Order (defined in your siteOrder array)
+        const indexA = siteOrder.indexOf(siteA);
+        const indexB = siteOrder.indexOf(siteB);
+        
+        if (indexA !== indexB) {
+            return indexA - indexB;
+        }
+        
+        // 2. If same site, sort by Unit Number
+        return unitA - unitB;
+    });
+
+    data.forEach(row => {
+        if(!row.Site || !row.Unit) return;
+
+        // DATA EXTRACTION
+        const policy = row["Policy no."] || row["Policy Number"] || row["Policy #"] || "";
+        const company = row["Company"] || row["Insurance Company"] || "---";
+        const tenantName = row["Tenant"] || row["StoreName"] || "---";
+        const coverageValue = row["Coverage"] || "";
+
+        // OCCUPANCY LOGIC
+        const isOccupied = tenantName.trim() !== "" && !tenantName.toLowerCase().includes("vacant");
+        const hasNoInsurance = coverageValue.trim() === "";
+
+        let statusHtml = "";
+        let barHtml = "";
+        let diffDays = 0;
+
+        if (isOccupied && hasNoInsurance) {
+            statusHtml = `<span class="expired-alert" style="background:#ef4444; color:white;">MISSING</span>`;
+            barHtml = `<div style="width: 100%; background:#f3f4f6; height:8px; border-radius:4px; border: 1px dashed #ccc;"></div>
+                       <div style="font-size:0.7em; color:#ef4444; margin-top:4px;">⚠️ No Coverage Record</div>`;
+        } else if (!isOccupied) {
+            statusHtml = `<span style="color:#9ca3af; font-size:0.8em;">VACANT</span>`;
+            barHtml = `<div style="font-size:0.75em; color:#9ca3af;">No active tenant</div>`;
+        } else {
+            const expiryDate = new Date(coverageValue);
+            const today = new Date();
+            const startDate = new Date(expiryDate);
+            startDate.setFullYear(startDate.getFullYear() - 1);
+            
+            const totalDuration = expiryDate - startDate;
+            const elapsed = today - startDate;
+            let percent = Math.min(Math.max((elapsed / totalDuration) * 100, 0), 100);
+            diffDays = Math.ceil((expiryDate - today) / (1000 * 60 * 60 * 24));
+
+            let barColor = "#3498db";
+            if (diffDays < 0) {
+                statusHtml = `<span class="expired-alert">EXPIRED</span>`;
+                barColor = "#e74c3c";
+                percent = 100;
+            } else if (diffDays <= 30) {
+                statusHtml = `<span class="card-badge" style="background:#fff7ed; color:#c2410c; border-color:#f39c12;">EXPIRING</span>`;
+                barColor = "#f39c12";
+            } else {
+                statusHtml = `<span class="card-badge" style="background:#f0fdf4; color:#15803d; border-color:#2ecc71;">ACTIVE</span>`;
+            }
+
+            barHtml = `
+                <div style="width: 100%; background:#eee; height:8px; border-radius:4px; overflow:hidden; border: 1px solid #ddd; margin-bottom:4px;">
+                    <div style="width:${percent}%; background:${barColor}; height:100%; transition: width 1s;"></div>
+                </div>
+                <div style="display:flex; justify-content:space-between; font-size:0.65em; color:#777;">
+                    <span>Start: ${startDate.toLocaleDateString()}</span>
+                    <span style="font-weight:bold;">Exp: ${coverageValue}</span>
+                </div>`;
+        }
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>
+                <div class="col-unit">Unit ${row.Unit}</div>
+                <div style="font-weight:bold; color:#333; font-size:1em; margin:2px 0;">${tenantName}</div>
+                <div class="col-site">${row.Site}</div>
+            </td>
+            <td>
+                <div style="font-weight:bold;">${company}</div>
+                <div style="font-size:0.85em; color:#555;">
+                    ${policy ? 'Pol: ' + policy : '<span style="color:#ccc;">Pol: ---</span>'}
+                </div>
+            </td>
+            <td>${barHtml}</td>
+            <td style="text-align:center; vertical-align:middle;">
+                ${statusHtml}
+                ${(!hasNoInsurance && isOccupied) ? `<div style="font-size:0.7em; color:#888; margin-top:3px;">${diffDays < 0 ? Math.abs(diffDays) + 'd ago' : diffDays + 'd left'}</div>` : ''}
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function filterInsurance(status) {
+    if (status === 'ALL') {
+        renderInsurance(db.insurance);
+        return;
+    }
+
+    const filtered = db.insurance.filter(row => {
+        const tenantName = (row["Tenant"] || row["StoreName"] || "").trim();
+        const coverageValue = (row["Coverage"] || "").trim();
+        const isOccupied = tenantName !== "" && !tenantName.toLowerCase().includes("vacant");
+        
+        const expiryDate = new Date(coverageValue);
+        const today = new Date();
+        const diffDays = Math.ceil((expiryDate - today) / (1000 * 60 * 60 * 24));
+
+        if (status === 'MISSING') return isOccupied && coverageValue === "";
+        if (coverageValue === "") return false; // Skip empty dates for other filters
+
+        if (status === 'EXPIRED') return diffDays < 0;
+        if (status === 'EXPIRING') return diffDays >= 0 && diffDays <= 30;
+        if (status === 'ACTIVE') return diffDays > 30;
+        
+        return false;
+    });
+
+    renderInsurance(filtered);
+}
+
+        // --- FILTERS ---
+        function populateSiteFilter(data) {
+            const select = document.getElementById('siteFilter');
+            const uniqueSites = [...new Set(data.map(item => item.Site).filter(s => s))];
+            uniqueSites.sort((a, b) => (siteOrder.indexOf(a) - siteOrder.indexOf(b)));
+            uniqueSites.forEach(site => {
+                const option = document.createElement('option'); option.value = site; option.innerText = site; select.appendChild(option);
+            });
+        }
+
+        function populateCategoryFilter(data) {
+            const select = document.getElementById('categoryFilter');
+            const uniqueCats = [...new Set(data.map(item => (item.Category || item.Trade)).filter(s => s))];
+            uniqueCats.sort();
+            uniqueCats.forEach(cat => {
+                const option = document.createElement('option'); option.value = cat; option.innerText = cat; select.appendChild(option);
+            });
+        }
+
+        function filterTable() {
+            if(!currentBoard) return;
+
+            const filter = document.getElementById("searchInput").value.toUpperCase();
+            let tableId = "";
+            let bodyId = "";
+            let isTenant = false;
+            
+            if(currentBoard === 'contacts') {
+                if(contactSubTab === 'tenants') { tableId = "contactTable"; bodyId = "tenantBody"; isTenant=true; }
+                else { tableId = "contractorTable"; bodyId = "contractorBody"; }
+            }
+            else if(currentBoard === 'vehicles') { tableId = "vehicleTable"; bodyId = "vehicleBody"; }
+            else if(currentBoard === 'insurance') { tableId = "insuranceTable"; bodyId = "insuranceBody"; }
+            else { return; } // Inventory doesn't have search impl yet in this snippet
+
+            const siteSelect = document.getElementById("siteFilter").value;
+            const catSelect = document.getElementById("categoryFilter").value;
+            const tr = document.getElementById(bodyId).getElementsByTagName("tr");
+            
+            let count = 0;
+            let vacant = 0;
+
+            for (let i = 0; i < tr.length; i++) {
+                const row = tr[i];
+                const text = row.innerText.toUpperCase();
+                
+                let match = false;
+                
+                if (isTenant || currentBoard === 'vehicles' || currentBoard === 'insurance') {
+                    const siteName = row.getElementsByClassName("col-site")[0]?.textContent || "";
+                    const storeName = row.getElementsByClassName("store-name")[0]?.textContent.toUpperCase() || "";
+                    if (text.includes(filter) && (siteSelect === "all" || siteName === siteSelect)) {
+                         match = true;
+                         if(isTenant && storeName.includes("VACANT")) vacant++;
+                    }
+                } 
+                else if (currentBoard === 'contacts' && contactSubTab === 'contractors') {
+                    const category = row.getElementsByClassName("trade-text")[0]?.textContent || "";
+                    if (text.includes(filter) && (catSelect === "all" || category === catSelect)) match = true;
+                }
+
+                if(match) { row.style.display = ""; count++; } 
+                else { row.style.display = "none"; }
+            }
+
+            // Update Count Badge
+            const badge = document.getElementById("countBadge");
+            if (isTenant) {
+                 badge.innerHTML = `<strong>${count - vacant}</strong> Active &nbsp;|&nbsp; <span class="vacant-highlight"><strong>${vacant}</strong> Vacant</span>`;
+            } else {
+                 badge.innerHTML = `<strong>${count}</strong> Records Found`;
+            }
+        }
+
+        // --- POPUP MODAL ---
+        function openModal(index) {
+            const masterRow = db.master[index];
+            const modal = document.getElementById("infoModal");
+            document.getElementById("modalTitle").innerText = masterRow.StoreName || "Details";
+            
+            const myCars = db.vehicles.filter(v => v.Site === masterRow.Site && v.Unit === masterRow.Unit);
+            let carHtml = myCars.map(c => `
+                <div class="data-list-item">
+                    <b>🚗  (${c["License Plate"]})</b>${c["Vehicle Color"]} ${c["Vehicle Model"]}<br>
+                    <small>👤 ${c["Owner Name"]} | 💳 ${c["Access Card no."]} 🅿️ ${c["Packing spot"] || 'N/A'}</small>
+                </div>`).join("");
+
+            const myIns = db.insurance.filter(i => i.Site === masterRow.Site && i.Unit === masterRow.Unit);
+            let insHtml = myIns.map(i => {
+                let fileBtn = i["File Link"] ? `<br><a href="${i["File Link"]}" target="_blank" class="btn-details" style="display:inline-block;margin-top:5px;font-size:0.8em;padding:4px 8px;">📂 View File</a>` : "";
+                return `<div class="data-list-item">
+                    <b>Status:${i["Insurance (Status)"]}</b><br>
+                    Expiry Date: ${i["Coverage"]}<br>
+                    Policy No.: ${i["Policy no."]}<br>
+                    Ins. Company: ${i["Insurance Company"]}${fileBtn}
+                </div>`;
+            }).join("");
+
+            let content = "";
+            if(carHtml) content += `<div class="data-section"><span class="section-title">🚗 Vehicles</span>${carHtml}</div>`;
+            if(insHtml) content += `<div class="data-section"><span class="section-title">📄 Insurance</span>${insHtml}</div>`;
+            if(content === "") content = "<div style='text-align:center;color:#666;padding:20px;'>No extra records found.</div>";
+            
+            document.getElementById("modalBody").innerHTML = content;
+            modal.style.display = "block";
+        }
+        function closeModal() { document.getElementById("infoModal").style.display = "none"; }
+        window.onclick = function(event) { if (event.target == document.getElementById("infoModal")) closeModal(); }
+    </script>
+</body>
+</html>
